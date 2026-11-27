@@ -133,6 +133,54 @@ class ConversionTests(unittest.TestCase):
             self.assertEqual(archive.read("video.mp4"), b"video.mp4")
             self.assertEqual(archive.read("photo.jpg"), b"photo.jpg")
 
+    @patch("filecraft.media.run_engine")
+    def test_youtube_download_through_http_handler(self, run_engine):
+        def media_fixture(command, folder, _deadline):
+            self.assertEqual(command[-1], "https://www.youtube.com/watch?v=BaW_jenozKc")
+            self.assertIn("--no-playlist", command)
+            self.assertIn("--no-quiet", command)
+            self.assertIn("--js-runtimes", command)
+            self.assertIn("--merge-output-format", command)
+            output = folder / "youtube-BaW_jenozKc.mp4"
+            output.write_bytes(b"source-video-and-audio")
+            return [output], ""
+
+        run_engine.side_effect = media_fixture
+        response = self.client.post("/api/download", headers=self.headers, data={
+            "url": "https://youtu.be/BaW_jenozKc?si=share&t=3", "allowed": "yes",
+        })
+        self.addCleanup(response.close)
+        self.assertEqual(response.status_code, 200, response.get_json(silent=True))
+        self.assertEqual(response.data, b"source-video-and-audio")
+        self.assertIn("youtube-BaW_jenozKc.mp4", response.headers["Content-Disposition"])
+        self.assertEqual(response.headers["X-Filecraft-Count"], "1")
+        run_engine.assert_called_once()
+
+    @patch("filecraft.media.run_engine", return_value=([], "error: sign in to confirm you're not a bot"))
+    def test_youtube_sign_in_message(self, run_engine):
+        response = self.client.post("/api/download", headers=self.headers, data={
+            "url": "https://www.youtube.com/shorts/BaW_jenozKc", "allowed": "yes",
+        })
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("YouTube session cookie file", response.get_json()["error"])
+        run_engine.assert_called_once()
+
+    @patch("filecraft.media.run_engine")
+    def test_youtube_download_limits_and_unavailable_video(self, run_engine):
+        cases = (
+            ("[download] file is larger than max-filesize. aborting.", "200 MB"),
+            ("error: this video is unavailable", "YouTube video is unavailable"),
+            ("[download] live video does not pass filter", "finished YouTube video"),
+        )
+        for diagnostic, message in cases:
+            with self.subTest(diagnostic=diagnostic):
+                run_engine.return_value = [], diagnostic
+                response = self.client.post("/api/download", headers=self.headers, data={
+                    "url": "https://www.youtube.com/watch?v=BaW_jenozKc", "allowed": "yes",
+                })
+                self.assertEqual(response.status_code, 422)
+                self.assertIn(message, response.get_json()["error"])
+
 
 class MediaTests(unittest.TestCase):
     def test_link_allowlist_and_canonicalization(self):
@@ -150,6 +198,44 @@ class MediaTests(unittest.TestCase):
                       "https://www.instagram.com/example", "https://www.tiktok.com/@creator"):
             with self.subTest(value=value), self.assertRaises(ToolError):
                 parse_link(value)
+
+    def test_youtube_video_short_and_share_links(self):
+        canonical = "https://www.youtube.com/watch?v=BaW_jenozKc"
+        for value in (
+            canonical + "&list=PLexample&index=2",
+            "https://youtube.com/watch?v=BaW_jenozKc",
+            "https://m.youtube.com/watch?v=BaW_jenozKc",
+            "https://music.youtube.com/watch?v=BaW_jenozKc",
+            "https://www.youtube.com/shorts/BaW_jenozKc?si=share",
+            "https://www.youtube.com/embed/BaW_jenozKc",
+            "https://youtu.be/BaW_jenozKc?t=3",
+        ):
+            with self.subTest(value=value):
+                link = parse_link(value)
+                self.assertEqual((link.url, link.platform, link.kind), (canonical, "youtube", "video"))
+        for value in (
+            "https://www.youtube.com.evil.test/watch?v=BaW_jenozKc",
+            "https://www.youtube.com@127.0.0.1/watch?v=BaW_jenozKc",
+            "https://www.youtube.com:8443/watch?v=BaW_jenozKc",
+            "https://www.youtube.com/playlist?list=PLexample",
+            "https://www.youtube.com/@creator",
+            "https://www.youtube.com/watch?v=BaW_jenozKc&v=other_other",
+            "https://www.youtube.com/watch?v=too_short",
+            "https://youtu.be/BaW_jenozKc/extra",
+        ):
+            with self.subTest(value=value), self.assertRaises(ToolError):
+                parse_link(value)
+
+    def test_youtube_cookies_are_scoped_to_youtube(self):
+        cookie_bytes = (
+            b"# Netscape HTTP Cookie File\n"
+            b".youtube.com\tTRUE\t/\tTRUE\t0\tSID\tplaceholder\n"
+            b".google.com\tTRUE\t/\tTRUE\t0\tother\tplaceholder\n"
+        )
+        with TemporaryDirectory() as directory:
+            cookies = prepare_cookies(cookie_bytes, "youtube", Path(directory) / "cookies.txt")
+            self.assertIn(".youtube.com", cookies.read_text())
+            self.assertNotIn(".google.com", cookies.read_text())
 
     def test_scoped_session_cookies_and_native_format_command(self):
         cookie_bytes = (

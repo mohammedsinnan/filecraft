@@ -6,6 +6,7 @@ pdfplumber==0.11.10
 pypdfium2==5.15.0
 openpyxl==3.1.5
 defusedxml==0.7.1
-yt-dlp[default,curl-cffi]==2026.10.26
+yt-dlp[default,curl-cffi]==2026.11.23
+deno==2.9.8
 gallery-dl==1.32.19
 imageio-ffmpeg==0.8.1

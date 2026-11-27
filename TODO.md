@@ -2,8 +2,8 @@
 
 ## YouTube downloads
 
-- [ ] Add downloads from YouTube video and Shorts links.
-- [ ] Accept standard YouTube URLs and youtu.be share links.
+- [x] Add downloads from YouTube video and Shorts links.
+- [x] Accept standard YouTube URLs and youtu.be share links.
 - [ ] Show the video title, duration, and available quality before saving.
 
 ## Twitter and X downloads
@@ -26,7 +26,7 @@
 
 ## Verification
 
-- [ ] Test a YouTube video, a Short, and a youtu.be share link.
+- [x] Test a YouTube video, a Short, and a youtu.be share link.
 - [ ] Test a Twitter link, an X link, and a post with multiple videos.
 - [ ] Confirm MP4 and MOV outputs contain playable video and sound.
 - [ ] Confirm MP3, FLAC, and WAV outputs contain audio only and play correctly.

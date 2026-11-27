@@ -1,4 +1,4 @@
-"""Download media from individual Instagram and TikTok links."""
+"""Download media from individual Instagram, TikTok, and YouTube links."""
 
 import http.cookiejar
 import re
@@ -8,10 +8,11 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import imageio_ffmpeg
+from deno import find_deno_bin
 
 from .convert import ToolError
 
@@ -24,6 +25,7 @@ MEDIA_EXTENSIONS = {
 }
 INSTAGRAM_HOSTS = {"www.instagram.com", "instagram.com", "m.instagram.com"}
 TIKTOK_HOSTS = {"www.tiktok.com", "tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"}
+YOUTUBE_HOSTS = {"www.youtube.com", "youtube.com", "m.youtube.com", "music.youtube.com"}
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
 
 
@@ -36,7 +38,7 @@ class Link:
 
 def parse_link(value: str) -> Link:
     value = value.strip()
-    invalid = "Paste a valid HTTPS link to an Instagram post, Reel or Story, or a TikTok post."
+    invalid = "Paste a valid HTTPS link to an Instagram post, Reel or Story, a TikTok post, or a YouTube video or Short."
     if len(value) > 4096 or re.search(r"[\x00-\x20\x7f\\]", value):
         raise ToolError(invalid)
     try:
@@ -68,6 +70,20 @@ def parse_link(value: str) -> Link:
             return Link(f"https://{parts.hostname}{path}/", "tiktok", "share")
         if re.fullmatch(r"/t/[a-zA-Z0-9]+", path):
             return Link("https://www.tiktok.com" + path + "/", "tiktok", "share")
+    video_id = ""
+    if parts.hostname in {"youtu.be", "www.youtu.be"}:
+        video_id = path.removeprefix("/")
+    elif parts.hostname in YOUTUBE_HOSTS:
+        if path == "/watch":
+            values = parse_qs(parts.query).get("v", [])
+            if len(values) == 1:
+                video_id = values[0]
+        else:
+            match = re.fullmatch(r"/(?:shorts|embed)/([a-zA-Z0-9_-]{11})", path)
+            if match:
+                video_id = match[1]
+    if re.fullmatch(r"[a-zA-Z0-9_-]{11}", video_id):
+        return Link(f"https://www.youtube.com/watch?v={video_id}", "youtube", "video")
     raise ToolError(invalid)
 
 
@@ -144,6 +160,13 @@ def build_command(engine: str, link: Link, folder: Path, cookies: Path | None) -
             "--format", "bv*+ba/b", "--no-mtime", "--windows-filenames",
             "--output", str(folder / f"{link.platform}-%(id)s.%(ext)s"),
         ]
+        if link.platform == "youtube":
+            args += [
+                "--no-quiet",
+                "--js-runtimes", f"deno:{find_deno_bin()}",
+                "--merge-output-format", "mp4",
+                "--match-filter", "!is_live & !is_upcoming",
+            ]
     else:
         filename = (
             "instagram-{post_shortcode}-{num:>02}-{media_id}.{extension}"
@@ -209,7 +232,9 @@ def download(link: Link, folder: Path, cookie_bytes: bytes | None = None) -> lis
         raise ToolError("Instagram Stories need a cookie file from a signed-in session that can view them.")
     cookies = prepare_cookies(cookie_bytes, link.platform, folder / ".session.txt") if cookie_bytes else None
     try:
-        if link.kind in {"photo", "story"}:
+        if link.platform == "youtube":
+            engines = ("yt_dlp",)
+        elif link.kind in {"photo", "story"}:
             engines = ("gallery_dl",)
         elif link.kind == "post":
             # A post can contain photos or a mixed carousel. Preserve every item.
@@ -238,6 +263,13 @@ def download(link: Link, folder: Path, cookie_bytes: bytes | None = None) -> lis
         raise ToolError("The platform is rate-limiting this connection. Wait a while and try again.")
     if any(word in logs for word in ("max-filesize", "filesize-max", "file is larger")):
         raise ToolError("The download exceeds the 200 MB result limit.")
+    if link.platform == "youtube":
+        if "does not pass filter" in logs or "live event will begin" in logs:
+            raise ToolError("Choose a finished YouTube video or Short. Live broadcasts can be saved after they finish.")
+        if any(word in logs for word in ("sign in", "log in", "cookies", "403", "private", "members-only")):
+            raise ToolError("YouTube requires access to this video. Check the link and try a current YouTube session cookie file.")
+        if any(word in logs for word in ("video unavailable", "video is unavailable", "video has been removed")):
+            raise ToolError("This YouTube video is unavailable or has been removed.")
     if any(word in logs for word in ("cookie", "login", "log in", "sign in", "403", "private")):
         raise ToolError("The platform denied access. Check that the link opens for you and try a current session cookie file.")
     raise ToolError("No media was returned. The post may have expired, been removed, or been blocked by the platform.")

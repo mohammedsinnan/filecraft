@@ -112,12 +112,12 @@
 
       <div id="media" class="tool-grid" role="tabpanel" aria-labelledby="tab-media" hidden>
         <form id="media-form" class="card tool">
-          <div class="tool-heading"><span class="tool-number">02</span><div><h3>Download from a link</h3><p>Save the best available media from Instagram or TikTok.</p></div></div>
-          <label class="field"><span>Post, Reel or Story link</span><input type="url" id="media-url" name="url" placeholder="https://www.instagram.com/reel/…" autocomplete="off" spellcheck="false" maxlength="4096" required></label>
-          <div class="platforms"><span>Instagram</span><span>TikTok</span><span class="quality-tag">Original streams</span></div>
+          <div class="tool-heading"><span class="tool-number">02</span><div><h3>Download from a link</h3><p>Save the best available media from Instagram, TikTok or YouTube.</p></div></div>
+          <label class="field"><span>Video, post, Reel or Story link</span><input type="url" id="media-url" name="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" spellcheck="false" maxlength="4096" required></label>
+          <div class="platforms"><span>Instagram</span><span>TikTok</span><span>YouTube</span><span class="quality-tag">Original streams</span></div>
           <details class="session">
             <summary>Session cookies <span>Optional for public posts</span></summary>
-            <p>Stories need a signed-in session that can view them. Select a Netscape-format cookies.txt file for the linked platform. Treat it like a password. Filecraft uses it for this request and clears its temporary copy.</p>
+            <p>Stories need a signed-in session that can view them. YouTube may also request sign-in. Select a Netscape-format cookies.txt file for the linked platform. Treat it like a password. Filecraft uses it for this request and clears its temporary copy.</p>
             <label class="field"><span>Cookies file</span><input id="cookies" name="cookies" type="file" accept=".txt,text/plain"></label>
           </details>
           <label class="checkbox"><input type="checkbox" name="allowed" value="yes" required><span>I have permission to save this content.</span></label>
@@ -129,6 +129,7 @@
           <h3>From link to file</h3>
           <div class="guide-row"><span class="format-icon pdf">IG</span><div><b>Instagram</b><p>Individual posts, photo carousels, Reels and active Stories.</p></div></div>
           <div class="guide-row"><span class="format-icon sheet">TT</span><div><b>TikTok</b><p>Individual videos and photo posts. Full and short share links.</p></div></div>
+          <div class="guide-row"><span class="format-icon pdf">YT</span><div><b>YouTube</b><p>Individual videos and Shorts. Accepts youtube.com and youtu.be links.</p></div></div>
           <div class="guide-row"><span class="format-icon jpg"><svg class="icon"><use href="#download"/></svg></span><div><b>Available source quality</b><p>Media keeps the platform's available encoding. Multi-file results come as a ZIP.</p></div></div>
         </aside>
       </div>
